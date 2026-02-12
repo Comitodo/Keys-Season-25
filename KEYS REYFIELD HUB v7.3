@@ -1,0 +1,370 @@
+-- 🔥 Skyming KEYS REYFIELD HUB v7.3 - PLAYER & FLY TAB (2026) 🔥
+-- Todo de v7.2 intacto + NUEVO TAB: Fly, Noclip, TP a jugador con keybind
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local RootPart = Character:WaitForChild("HumanoidRootPart")
+
+-- REYFIELD
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "KEYS SEASON 25 By Skyming 🔥",
+    LoadingTitle = "load......",
+    LoadingSubtitle = "Doors & Monsters Esp",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "KeysColorHub",
+        FileName = "ConfigV7_3"
+    },
+    ToggleUIKeybind = "K",
+    KeySystem = false
+})
+
+-- Vars (intactas de v7.2)
+local doorHl = false
+local monsterHl = false
+local keyEspEnabled = false
+local doorColor = Color3.fromRGB(255, 0, 0)
+local monsterColor = Color3.fromRGB(139, 0, 0)
+local keyEspColor = Color3.fromRGB(255, 215, 0)
+local highlights = {doors = {}, monsters = {}}
+local keyEspObjects = {}
+
+-- Funciones base intactas (Doors, Monsters, Keys ESP, TP Random Door/Key)
+local function findDoors() 
+    local d = {}
+    for _, o in workspace:GetDescendants() do 
+        if o:IsA("Model") and o.Name:match("LockDoor") then 
+            table.insert(d, o) 
+        end 
+    end 
+    return d 
+end
+
+local function findMonsters() 
+    local m = {}
+    for _, o in workspace:GetDescendants() do 
+        if o:IsA("Script") and o.Name == "NPCBuffControl" then 
+            local mdl = o:FindFirstAncestorOfClass("Model")
+            if mdl then table.insert(m, mdl) end 
+        end 
+    end 
+    return m 
+end
+
+local function findKeySpawns()
+    local keys = {}
+    local mapFolder = workspace:FindFirstChild("Map")
+    if not mapFolder then return keys end
+    for _, itemSpawnFolder in mapFolder:GetDescendants() do
+        if itemSpawnFolder:IsA("Folder") and itemSpawnFolder.Name == "ItemSpawn" then
+            for i = 1, 9 do
+                local spawnName = "SpawnPoint_" .. i
+                local spawnObj = itemSpawnFolder:FindFirstChild(spawnName)
+                if spawnObj and spawnObj:IsA("Model") then
+                    table.insert(keys, spawnObj)
+                end
+            end
+        end
+    end
+    return keys
+end
+
+local function clearHl(tab) 
+    for _, h in highlights[tab] or {} do 
+        if h then h:Destroy() end 
+    end 
+    highlights[tab] = {} 
+end
+
+local function updateHl(tab, clr) 
+    local items = tab == "doors" and findDoors() or findMonsters()
+    clearHl(tab)
+    for _, it in items do 
+        local h = Instance.new("Highlight")
+        h.FillColor = clr
+        h.OutlineColor = clr
+        h.FillTransparency = 0.35
+        h.OutlineTransparency = 0.15
+        h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        h.Parent = it
+        table.insert(highlights[tab], h) 
+    end 
+end
+
+local function tpRandomDoors()
+    local doors = findDoors()
+    if #doors > 0 then
+        local randomDoor = doors[math.random(1, #doors)]
+        local root = randomDoor.PrimaryPart or randomDoor:FindFirstChildOfClass("BasePart")
+        if root and RootPart then
+            RootPart.CFrame = root.CFrame * CFrame.new(0, 5, 0)
+        end
+    end
+end
+
+local function updateKeyEsp()
+    for _, gui in ipairs(keyEspObjects) do
+        if gui then gui:Destroy() end
+    end
+    keyEspObjects = {}
+
+    if not keyEspEnabled then return end
+
+    local spawns = findKeySpawns()
+    for _, spawn in ipairs(spawns) do
+        local primary = spawn.PrimaryPart or spawn:FindFirstChildWhichIsA("BasePart")
+        if primary then
+            local billboard = Instance.new("BillboardGui")
+            billboard.Name = "Key"
+            billboard.Adornee = primary
+            billboard.Size = UDim2.new(0, 100, 0, 50)
+            billboard.StudsOffset = Vector3.new(0, 4, 0)
+            billboard.AlwaysOnTop = true
+            billboard.Parent = primary
+
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.new(1, 0, 1, 0)
+            label.BackgroundTransparency = 1
+            label.Text = "Key"
+            label.TextColor3 = Color3.fromRGB(255, 215, 0)
+            label.TextStrokeTransparency = 0.5
+            label.TextStrokeColor3 = Color3.new(0,0,0)
+            label.Font = Enum.Font.GothamBold
+            label.TextSize = 20
+            label.Parent = billboard
+
+            table.insert(keyEspObjects, billboard)
+        end
+    end
+end
+
+local function tpRandomKeySpawn()
+    local spawns = findKeySpawns()
+    if #spawns > 0 then
+        local randomSpawn = spawns[math.random(1, #spawns)]
+        local root = randomSpawn.PrimaryPart or randomSpawn:FindFirstChildOfClass("BasePart")
+        if root and RootPart then
+            RootPart.CFrame = root.CFrame * CFrame.new(0, 5, 0)
+        end
+    end
+end
+
+-- NUEVO TAB: Player & Fly
+local PlayerTab = Window:CreateTab("Player & Fly", 4483362458)
+
+-- Fly
+local flyEnabled = false
+local flySpeed = 50
+local flyBV
+
+PlayerTab:CreateToggle({
+    Name = "Fly (WASD + Space/Ctrl)",
+    CurrentValue = false,
+    Flag = "FlyToggle",
+    Callback = function(v)
+        flyEnabled = v
+        if v then
+            flyBV = Instance.new("BodyVelocity")
+            flyBV.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+            flyBV.Velocity = Vector3.new()
+            flyBV.Parent = RootPart
+            RunService.RenderStepped:Connect(function()
+                if flyEnabled and flyBV then
+                    local move = Vector3.new()
+                    local cam = workspace.CurrentCamera
+                    if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += cam.CFrame.LookVector end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= cam.CFrame.LookVector end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= cam.CFrame.RightVector end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += cam.CFrame.RightVector end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0,1,0) end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0,1,0) end
+                    flyBV.Velocity = move.Unit * flySpeed
+                end
+            end)
+        else
+            if flyBV then flyBV:Destroy() end
+        end
+    end
+})
+
+PlayerTab:CreateSlider({
+    Name = "Fly Speed",
+    Range = {50, 300},
+    Increment = 5,
+    CurrentValue = 50,
+    Flag = "FlySpeed",
+    Callback = function(v)
+        flySpeed = v
+    end
+})
+
+-- Noclip
+local noclipEnabled = false
+PlayerTab:CreateToggle({
+    Name = "Noclip",
+    CurrentValue = false,
+    Flag = "NoclipToggle",
+    Callback = function(v)
+        noclipEnabled = v
+        RunService.Stepped:Connect(function()
+            if noclipEnabled and Character then
+                for _, part in ipairs(Character:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end)
+    end
+})
+
+-- TP a jugadores
+local selectedPlayer = nil
+local tpKeybind = Enum.KeyCode.Q  -- Tecla default (puedes cambiar en KeyPicker)
+
+-- Dropdown para elegir jugador
+local playerList = {}
+local function updatePlayerList()
+    playerList = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            table.insert(playerList, plr.Name)
+        end
+    end
+end
+
+updatePlayerList()
+Players.PlayerAdded:Connect(updatePlayerList)
+Players.PlayerRemoving:Connect(updatePlayerList)
+
+PlayerTab:CreateDropdown({
+    Name = "Select Player",
+    Options = playerList,
+    CurrentOption = "",
+    Flag = "SelectedPlayer",
+    Callback = function(option)
+        selectedPlayer = option
+    end
+})
+
+-- KeyPicker para tecla de TP
+PlayerTab:CreateKeybind({
+    Name = "TP Keybind",
+    CurrentKeybind = "Q",
+    HoldToInteract = false,
+    Flag = "TpKeybind",
+    Callback = function(key)
+        tpKeybind = key
+    end
+})
+
+-- TP manual button
+PlayerTab:CreateButton({
+    Name = "TP to Selected Player Now",
+    Callback = function()
+        if selectedPlayer then
+            local targetPlr = Players:FindFirstChild(selectedPlayer)
+            if targetPlr and targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart") then
+                RootPart.CFrame = targetPlr.Character.HumanoidRootPart.CFrame * CFrame.new(0, 5, 0)
+            end
+        end
+    end
+})
+
+-- Auto TP con tecla
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == tpKeybind and selectedPlayer then
+        local targetPlr = Players:FindFirstChild(selectedPlayer)
+        if targetPlr and targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart") then
+            RootPart.CFrame = targetPlr.Character.HumanoidRootPart.CFrame * CFrame.new(0, 5, 0)
+        end
+    end
+end)
+
+-- Tab Highlights (todo igual, sin tocar)
+local HighlightsTab = Window:CreateTab("Highlights", 4483362458)
+
+HighlightsTab:CreateToggle({
+    Name = "Doors Highlight",
+    CurrentValue = false,
+    Flag = "DoorsHl",
+    Callback = function(v) 
+        doorHl = v
+        if v then updateHl("doors", doorColor) else clearHl("doors") end 
+    end
+})
+
+HighlightsTab:CreateColorPicker({
+    Name = "Doors Color",
+    Color = doorColor,
+    Flag = "DoorsColor",
+    Callback = function(clr)
+        doorColor = clr
+        if doorHl then updateHl("doors", doorColor) end
+    end
+})
+
+HighlightsTab:CreateButton({
+    Name = "TP Random Door",
+    Callback = tpRandomDoors
+})
+
+HighlightsTab:CreateButton({
+    Name = "Rescan Doors",
+    Callback = function() if doorHl then updateHl("doors", doorColor) end end
+})
+
+HighlightsTab:CreateToggle({
+    Name = "Monsters Highlight",
+    CurrentValue = false,
+    Flag = "MonsterHl",
+    Callback = function(v) 
+        monsterHl = v
+        if v then updateHl("monsters", monsterColor) else clearHl("monsters") end 
+    end
+})
+
+HighlightsTab:CreateColorPicker({
+    Name = "Monsters Color",
+    Color = monsterColor,
+    Flag = "MonstersColor",
+    Callback = function(clr)
+        monsterColor = clr
+        if monsterHl then updateHl("monsters", monsterColor) end
+    end
+})
+
+HighlightsTab:CreateButton({
+    Name = "Rescan Monsters",
+    Callback = function() if monsterHl then updateHl("monsters", monsterColor) end end
+})
+
+HighlightsTab:CreateToggle({
+    Name = "ESP Keys (solo nombre)",
+    CurrentValue = false,
+    Flag = "KeyEsp",
+    Callback = function(v) 
+        keyEspEnabled = v
+        updateKeyEsp()
+    end
+})
+
+HighlightsTab:CreateButton({
+    Name = "Rescan Keys ESP",
+    Callback = function() if keyEspEnabled then updateKeyEsp() end end
+})
+
+HighlightsTab:CreateButton({
+    Name = "TP Random Key (SpawnPoint)",
+    Callback = tpRandomKeySpawn
+})
+
+Rayfield:LoadConfiguration()
+print("🛡️ Keys Hub v7.3 con TAB Player & Fly (Fly, Noclip, TP a jugador con keybind) CARGADO! Presiona K. 🔥")
